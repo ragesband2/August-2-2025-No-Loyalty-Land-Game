@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>No Loyalty Land</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #1a1a2e;
+            color: #fff;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background: linear-gradient(to bottom, #0f0c29, #302b63, #24243e);
+            border: 3px solid #e94560;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(233, 69, 96, 0.7);
+        }
+        
+        #gameCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            z-index: 10;
+        }
+        
+        #level, #score, #lives {
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+        
+        #gameOver, #levelComplete, #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        
+        #gameOver h2, #levelComplete h2, #startScreen h2 {
+            font-size: 36px;
+            margin-bottom: 20px;
+            color: #e94560;
+        }
+        
+        #gameOver p, #levelComplete p, #startScreen p {
+            font-size: 18px;
+            margin-bottom: 30px;
+            text-align: center;
+            max-width: 600px;
+        }
+        
+        button {
+            background-color: #e94560;
+            color: white;
+            border: none;
+            padding: 10px 25px;
+            font-size: 18px;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        button:hover {
+            background-color: #c13651;
+            transform: scale(1.05);
+        }
+        
+        #verbalFeedback {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 16px;
+            max-width: 80%;
+            text-align: center;
+            z-index: 20;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+        
+        .player {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background-color: #4cc9f0;
+            border-radius: 50%;
+            z-index: 5;
+        }
+        
+        .bullet {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #f72585;
+            border-radius: 50%;
+            z-index: 4;
+        }
+        
+        .enemy {
+            position: absolute;
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            z-index: 3;
+        }
+        
+        .ex {
+            background-color: #ff5e5b;
+        }
+        
+        .thirdParty {
+            background-color: #ffbe0b;
+        }
+        
+        .thirdWheel {
+            background-color: #8ac926;
+        }
+        
+        .rebound {
+            background-color: #3a86ff;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="ui">
+            <div id="level">Level: 1</div>
+            <div id="score">Score: 0</div>
+            <div id="lives">Lives: 3</div>
+        </div>
+        
+        <div id="verbalFeedback"></div>
+        
+        <div id="startScreen">
+            <h2>No Loyalty Land</h2>
+            <p>Move on from your past! Shoot the exes, third parties, and rebounds coming at you.<br>
+            Don't let them reach you or it's game over!<br>
+            Use ARROW KEYS to move and SPACEBAR to shoot.</p>
+            <button id="startButton">Start Game</button>
+        </div>
+        
+        <div id="gameOver" style="display: none;">
+            <h2>Game Over</h2>
+            <p id="gameOverMessage">Hindi ka nga mahal, mamahalin mo pa si exes? Tanga!</p>
+            <p>Final Score: <span id="finalScore">0</span></p>
+            <button id="restartButton">Try Again</button>
+        </div>
+        
+        <div id="levelComplete" style="display: none;">
+            <h2>Level Complete!</h2>
+            <p>Good job moving on! But there are more challenges ahead.</p>
+            <button id="nextLevelButton">Next Level</button>
+        </div>
+    </div>
+
+    <script>
+        // Game variables
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('gameContainer');
+        
+        canvas.width = 800;
+        canvas.height = 600;
+        
+        let gameState = 'start'; // start, playing, gameOver, levelComplete
+        let level = 1;
+        let score = 0;
+        let lives = 3;
+        let player = {
+            x: canvas.width / 2,
+            y: canvas.height - 50,
+            width: 40,
+            height: 40,
+            speed: 5
+        };
+        let bullets = [];
+        let enemies = [];
+        let keys = {};
+        let enemySpawnTimer = 0;
+        let enemySpawnRate = 120; // frames between spawns
+        let levelEnemyCount = 5;
+        let enemiesKilled = 0;
+        
+        // Audio context for sound effects
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        
+        // Sound effects functions
+        function playShootSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.type = 'square';
+            oscillator.frequency.setValueAtTime(300, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(100, audioContext.currentTime + 0.1);
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.1);
+        }
+        
+        function playHitSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.type = 'sawtooth';
+            oscillator.frequency.setValueAtTime(150, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(50, audioContext.currentTime + 0.2);
+            
+            gainNode.gain.setValueAtTime(0.4, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.2);
+        }
+        
+        function playGameOverSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(200, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(50, audioContext.currentTime + 1);
+            
+            gainNode.gain.setValueAtTime(0.5, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 1);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 1);
+        }
+        
+        function playLevelCompleteSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(300, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(600, audioContext.currentTime + 0.3);
+            
+            gainNode.gain.setValueAtTime(0.4, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.3);
+            
+            setTimeout(() => {
+                const oscillator2 = audioContext.createOscillator();
+                const gainNode2 = audioContext.createGain();
+                
+                oscillator2.connect(gainNode2);
+                gainNode2.connect(audioContext.destination);
+                
+                oscillator2.type = 'sine';
+                oscillator2.frequency.setValueAtTime(400, audioContext.currentTime);
+                oscillator2.frequency.exponentialRampToValueAtTime(800, audioContext.currentTime + 0.3);
+                
+                gainNode2.gain.setValueAtTime(0.4, audioContext.currentTime);
+                gainNode2.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+                
+                oscillator2.start(audioContext.currentTime);
+                oscillator2.stop(audioContext.currentTime + 0.3);
+            }, 200);
+        }
+        
+        // Verbal feedback messages
+        const verbalFeedbackMessages = [
+            "Move on! They don't deserve you!",
+            "You're better than this!",
+            "Focus on yourself, not them!",
+            "Don't look back, you're not going that way!",
+            "Shoot those toxic memories away!",
+            "You don't need them to be happy!",
+            "Love yourself first!",
+            "Your past doesn't define your future!",
+            "Let go of what's hurting you!",
+            "You deserve someone who chooses you!"
+        ];
+        
+        function showVerbalFeedback() {
+            const feedbackElement = document.getElementById('verbalFeedback');
+            const randomMessage = verbalFeedbackMessages[Math.floor(Math.random() * verbalFeedbackMessages.length)];
+            
+            feedbackElement.textContent = randomMessage;
+            feedbackElement.style.opacity = 1;
+            
+            setTimeout(() => {
+                feedbackElement.style.opacity = 0;
+            }, 2000);
+        }
+        
+        // Event listeners
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            
+            if (e.key === ' ' && gameState === 'playing') {
+                shoot();
+                e.preventDefault();
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+        
+        document.getElementById('startButton').addEventListener('click', startGame);
+        document.getElementById('restartButton').addEventListener('click', restartGame);
+        document.getElementById('nextLevelButton').addEventListener('click', nextLevel);
+        
+        // Game functions
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            gameState = 'playing';
+            resetLevel();
+            gameLoop();
+        }
+        
+        function restartGame() {
+            document.getElementById('gameOver').style.display = 'none';
+            level = 1;
+            score = 0;
+            lives = 3;
+            updateUI();
+            gameState = 'playing';
+            resetLevel();
+            gameLoop();
+        }
+        
+        function nextLevel() {
+            document.getElementById('levelComplete').style.display = 'none';
+            level++;
+            updateUI();
+            gameState = 'playing';
+            resetLevel();
+            gameLoop();
+        }
+        
+        function resetLevel() {
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 50;
+            bullets = [];
+            enemies = [];
+            enemySpawnTimer = 0;
+            enemiesKilled = 0;
+            
+            // Increase difficulty with each level
+            enemySpawnRate = Math.max(30, 120 - (level * 5));
+            levelEnemyCount = 5 + (level * 2);
+        }
+        
+        function updateUI() {
+            document.getElementById('level').textContent = `Level: ${level}`;
+            document.getElementById('score').textContent = `Score: ${score}`;
+            document.getElementById('lives').textContent = `Lives: ${lives}`;
+        }
+        
+        function shoot() {
+            bullets.push({
+                x: player.x + player.width / 2 - 4,
+                y: player.y,
+                width: 8,
+                height: 8,
+                speed: 8
+            });
+            
+            playShootSound();
+            
+            // Random chance to show verbal feedback when shooting
+            if (Math.random() < 0.3) {
+                showVerbalFeedback();
+            }
+        }
+        
+        function spawnEnemy() {
+            const enemyTypes = ['ex', 'thirdParty', 'thirdWheel', 'rebound'];
+            const type = enemyTypes[Math.floor(Math.random() * enemyTypes.length)];
+            
+            enemies.push({
+                x: Math.random() * (canvas.width - 35),
+                y: -35,
+                width: 35,
+                height: 35,
+                speed: 1 + (level * 0.2),
+                type: type
+            });
+        }
+        
+        function updatePlayer() {
+            if (keys['ArrowLeft'] && player.x > 0) {
+                player.x -= player.speed;
+            }
+            if (keys['ArrowRight'] && player.x < canvas.width - player.width) {
+                player.x += player.speed;
+            }
+            if (keys['ArrowUp'] && player.y > canvas.height / 2) {
+                player.y -= player.speed;
+            }
+            if (keys['ArrowDown'] && player.y < canvas.height - player.height) {
+                player.y += player.speed;
+            }
+        }
+        
+        function updateBullets() {
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                bullets[i].y -= bullets[i].speed;
+                
+                // Remove bullets that go off screen
+                if (bullets[i].y < 0) {
+                    bullets.splice(i, 1);
+                }
+            }
+        }
+        
+        function updateEnemies() {
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                enemies[i].y += enemies[i].speed;
+                
+                // Check if enemy reached the bottom
+                if (enemies[i].y > canvas.height) {
+                    enemies.splice(i, 1);
+                    lives--;
+                    updateUI();
+                    
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                }
+            }
+        }
+        
+        function checkCollisions() {
+            // Check bullet-enemy collisions
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    if (
+                        bullets[i].x < enemies[j].x + enemies[j].width &&
+                        bullets[i].x + bullets[i].width > enemies[j].x &&
+                        bullets[i].y < enemies[j].y + enemies[j].height &&
+                        bullets[i].y + bullets[i].height > enemies[j].y
+                    ) {
+                        // Collision detected
+                        bullets.splice(i, 1);
+                        enemies.splice(j, 1);
+                        
+                        score += 10;
+                        enemiesKilled++;
+                        updateUI();
+                        
+                        playHitSound();
+                        
+                        // Check if level is complete
+                        if (enemiesKilled >= levelEnemyCount) {
+                            levelComplete();
+                        }
+                        
+                        break;
+                    }
+                }
+            }
+            
+            // Check player-enemy collisions
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                if (
+                    player.x < enemies[i].x + enemies[i].width &&
+                    player.x + player.width > enemies[i].x &&
+                    player.y < enemies[i].y + enemies[i].height &&
+                    player.y + player.height > enemies[i].y
+                ) {
+                    // Collision detected
+                    enemies.splice(i, 1);
+                    lives--;
+                    updateUI();
+                    
+                    playHitSound();
+                    
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                }
+            }
+        }
+        
+        function gameOver() {
+            gameState = 'gameOver';
+            playGameOverSound();
+            
+            // Random game over message
+            const gameOverMessages = [
+                "Hindi ka nga mahal, mamahalin mo pa si exes? Tanga!",
+                "Move on na! Hanap iba o single ka na!",
+                "You still love someone who doesn't love you back!",
+                "They've moved on, why can't you?",
+                "You deserve better than this!"
+            ];
+            
+            const randomMessage = gameOverMessages[Math.floor(Math.random() * gameOverMessages.length)];
+            document.getElementById('gameOverMessage').textContent = randomMessage;
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOver').style.display = 'flex';
+        }
+        
+        function levelComplete() {
+            gameState = 'levelComplete';
+            playLevelCompleteSound();
+            document.getElementById('levelComplete').style.display = 'flex';
+        }
+        
+        function drawPlayer() {
+            ctx.fillStyle = '#4cc9f0';
+            ctx.beginPath();
+            ctx.arc(player.x + player.width / 2, player.y + player.height / 2, player.width / 2, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Draw a simple face
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(player.x + player.width / 2 - 8, player.y + player.height / 2 - 5, 3, 0, Math.PI * 2);
+            ctx.arc(player.x + player.width / 2 + 8, player.y + player.height / 2 - 5, 3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Draw a smile
+            ctx.beginPath();
+            ctx.arc(player.x + player.width / 2, player.y + player.height / 2 + 5, 8, 0, Math.PI);
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+        
+        function drawBullets() {
+            ctx.fillStyle = '#f72585';
+            for (const bullet of bullets) {
+                ctx.beginPath();
+                ctx.arc(bullet.x + bullet.width / 2, bullet.y + bullet.height / 2, bullet.width / 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        function drawEnemies() {
+            for (const enemy of enemies) {
+                // Set color based on enemy type
+                switch (enemy.type) {
+                    case 'ex':
+                        ctx.fillStyle = '#ff5e5b';
+                        break;
+                    case 'thirdParty':
+                        ctx.fillStyle = '#ffbe0b';
+                        break;
+                    case 'thirdWheel':
+                        ctx.fillStyle = '#8ac926';
+                        break;
+                    case 'rebound':
+                        ctx.fillStyle = '#3a86ff';
+                        break;
+                }
+                
+                ctx.beginPath();
+                ctx.arc(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2, enemy.width / 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Draw a simple sad face
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(enemy.x + enemy.width / 2 - 6, enemy.y + enemy.height / 2 - 5, 2, 0, Math.PI * 2);
+                ctx.arc(enemy.x + enemy.width / 2 + 6, enemy.y + enemy.height / 2 - 5, 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Draw a frown
+                ctx.beginPath();
+                ctx.arc(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2 + 8, 6, Math.PI, 0, true);
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+        }
+        
+        function draw() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw game elements
+            drawPlayer();
+            drawBullets();
+            drawEnemies();
+        }
+        
+        function gameLoop() {
+            if (gameState !== 'playing') return;
+            
+            // Update game state
+            updatePlayer();
+            updateBullets();
+            updateEnemies();
+            checkCollisions();
+            
+            // Spawn enemies
+            enemySpawnTimer++;
+            if (enemySpawnTimer >= enemySpawnRate) {
+                spawnEnemy();
+                enemySpawnTimer = 0;
+            }
+            
+            // Draw everything
+            draw();
+            
+            // Continue the game loop
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
